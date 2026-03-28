@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Zuma Admin — Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gold: #fbbf24; --emerald: #10b981; --dark: #020617;
+            --card: rgba(15,23,42,0.85); --indigo: #6366f1;
+        }
+        * { box-sizing: border-box; }
+        body { font-family:'Outfit',sans-serif; background:var(--dark); color:#f1f5f9; min-height:100vh;
+            background-image:radial-gradient(circle at 10% 10%, rgba(16,185,129,0.06) 0%, transparent 50%), radial-gradient(circle at 90% 90%, rgba(251,191,36,0.06) 0%, transparent 50%);
+        }
+        .glass { background:var(--card); backdrop-filter:blur(20px); border:1px solid rgba(255,255,255,0.08); box-shadow:0 25px 60px rgba(0,0,0,0.4); }
+        .gold-border { border:1px solid rgba(251,191,36,0.2); }
+        ::-webkit-scrollbar { width:5px; height:5px; }
+        ::-webkit-scrollbar-track { background:transparent; }
+        ::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.1); border-radius:10px; }
+
+        .btn-gold { background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#000; font-weight:900; transition:all 0.2s; }
+        .btn-gold:hover { transform:translateY(-2px); box-shadow:0 10px 25px rgba(251,191,36,0.35); }
+
+        .status-badge { padding:3px 10px; border-radius:20px; font-size:9px; font-weight:900; letter-spacing:0.07em; text-transform:uppercase; }
+        .s-pending { background:rgba(251,191,36,0.12); color:#fbbf24; border:1px solid rgba(251,191,36,0.3); }
+        .s-approved { background:rgba(16,185,129,0.12); color:#10b981; border:1px solid rgba(16,185,129,0.3); }
+        .s-rejected { background:rgba(239,68,68,0.12); color:#ef4444; border:1px solid rgba(239,68,68,0.3); }
+
+        .toast { background:rgba(15,23,42,0.96); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.1);
+            color:#fdfdfd; padding:10px 18px; border-radius:16px; font-size:11px; font-weight:800;
+            box-shadow:0 15px 35px rgba(0,0,0,0.5); display:flex; align-items:center; gap:10px;
+            animation:tIn 0.4s cubic-bezier(0.175,0.885,0.32,1.275) forwards, tOut 0.4s ease-in 3.5s forwards;
+        }
+        @keyframes tIn { from{opacity:0;transform:translateY(-20px)} to{opacity:1;transform:translateY(0)} }
+        @keyframes tOut { to{opacity:0;transform:translateY(-20px)} }
+
+        /* Sidebar */
+        #sidebar { width:220px; min-height:100vh; position:fixed; left:0; top:0; z-index:100; }
+        #mainContent { margin-left:220px; min-height:100vh; padding:28px; }
+        .nav-item { display:flex; align-items:center; gap:10px; padding:10px 16px; border-radius:14px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; cursor:pointer; transition:all 0.2s; color:#64748b; }
+        .nav-item:hover { background:rgba(255,255,255,0.05); color:#94a3b8; }
+        .nav-item.active { background:rgba(251,191,36,0.12); color:#fbbf24; border:1px solid rgba(251,191,36,0.2); }
+        .panel { display:none; }
+        .panel.active { display:block; }
+
+        /* Table */
+        .data-table { width:100%; border-collapse:separate; border-spacing:0 6px; }
+        .data-table thead th { font-size:9px; font-weight:900; color:#475569; text-transform:uppercase; letter-spacing:0.12em; padding:8px 10px; }
+        .data-table tbody tr { background:rgba(255,255,255,0.025); transition:background 0.2s; }
+        .data-table tbody tr:hover { background:rgba(255,255,255,0.05); }
+        .data-table tbody td { padding:14px 10px; font-size:12px; vertical-align:middle; }
+        .data-table tbody td:first-child { border-radius:14px 0 0 14px; padding-left:18px; }
+        .data-table tbody td:last-child { border-radius:0 14px 14px 0; padding-right:18px; }
+
+        /* Stats */
+        .stat-card { border-radius:20px; padding:20px; position:relative; overflow:hidden; transition:transform 0.2s; }
+        .stat-card:hover { transform:translateY(-3px); }
+
+        /* Pending Badge */
+        #pendingBadge { background:#ef4444; color:#fff; border-radius:50%; min-width:18px; height:18px; font-size:9px; font-weight:900; display:inline-flex; align-items:center; justify-content:center; padding:0 4px; vertical-align:middle; }
+
+        @media (max-width:768px) {
+            #sidebar { display:none; }
+            #mainContent { margin-left:0; padding:16px; }
+        }
+
+        /* Add Koin Modal Input */
+        .modal-input { width:100%; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:14px; padding:12px 16px; font-size:14px; color:#fff; outline:none; transition:border-color 0.2s; font-family:'Outfit',sans-serif; }
+        .modal-input:focus { border-color:#fbbf24; }
+
+        /* Live ping indicator */
+        @keyframes livePing { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        .live-ping { width:7px; height:7px; background:#22c55e; border-radius:50%; animation:livePing 1.5s infinite; display:inline-block; margin-right:5px; }
+    </style>
+</head>
+<body>
+<div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-[50000] flex flex-col gap-3 pointer-events-none"></div>
+
+<!-- ========== SIDEBAR ========== -->
+<aside id="sidebar" class="glass border-r border-white/5 flex flex-col py-6 px-4 gap-2">
+    <div class="mb-6 px-2">
+        <div class="text-xl font-black tracking-tight italic">ZUMA<span class="text-amber-400">ADMIN</span></div>
+        <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mt-1"><span class="live-ping"></span>LIVE</div>
+    </div>
+
+    <div class="nav-item active" onclick="showPanel('requests')" id="nav-requests">
+        <span>💸</span> Permintaan Dana
+        <span id="pendingBadge" style="display:none;margin-left:auto">0</span>
+    </div>
+    <div class="nav-item" onclick="showPanel('players')" id="nav-players">
+        <span>👥</span> Daftar Pemain
+    </div>
+    <div class="nav-item" onclick="showPanel('addkoin')" id="nav-addkoin">
+        <span>🪙</span> Tambah Koin
+    </div>
+    <div class="nav-item" onclick="showPanel('stats')" id="nav-stats">
+        <span>📊</span> Statistik
+    </div>
+
+    <div class="mt-auto">
+        <div class="nav-item" onclick="refreshAll()">
+            <span>🔄</span> Refresh Data
+        </div>
+        <div class="px-3 mt-4">
+            <div class="text-[9px] text-slate-600 font-bold uppercase tracking-widest mb-1">Server</div>
+            <div id="serverStatus" class="text-[10px] text-emerald-400 font-bold">● Terhubung</div>
+        </div>
+    </div>
+</aside>
+
+<!-- ========== MAIN CONTENT ========== -->
+<main id="mainContent">
+
+    <!-- Stats Overview (always visible) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="stat-card glass gold-border">
+            <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-2">👥 Total Pemain</div>
+            <div id="statUsers" class="text-3xl font-black">0</div>
+        </div>
+        <div class="stat-card glass gold-border">
+            <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-2">🪙 Koin Beredar</div>
+            <div id="statCoins" class="text-3xl font-black text-amber-400">0</div>
+        </div>
+        <div class="stat-card glass" style="border:1px solid rgba(16,185,129,0.2)">
+            <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-2">📥 Total Deposit (Rp)</div>
+            <div id="statDepo" class="text-3xl font-black text-emerald-400">0</div>
+        </div>
+        <div class="stat-card glass" style="border:1px solid rgba(99,102,241,0.2)">
+            <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-2">📤 Total WD (Koin)</div>
+            <div id="statWD" class="text-3xl font-black text-indigo-400">0</div>
+        </div>
+    </div>
+
+    <!-- ===== PANEL 1: PERMINTAAN DANA ===== -->
+    <div id="panel-requests" class="panel active">
+        <div class="glass rounded-2xl p-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div>
+                    <h2 class="text-xl font-black">💸 PERMINTAAN DANA</h2>
+                    <p class="text-[10px] text-slate-500 mt-1">Deposit & Penarikan — Setujui atau Tolak di sini</p>
+                </div>
+                <div class="flex gap-2 flex-wrap">
+                    <button onclick="filterRequests('ALL')" id="fAll" class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-white/5 border border-white/10 hover:border-amber-500/50 transition text-slate-400">Semua</button>
+                    <button onclick="filterRequests('PENDING')" id="fPending" class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition">⏳ Pending</button>
+                    <button onclick="filterRequests('DEPOSIT')" id="fDepo" class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 transition">📥 Deposit</button>
+                    <button onclick="filterRequests('WITHDRAW')" id="fWD" class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/20 transition">📤 Tarik</button>
+                </div>
+            </div>
+
+            <!-- Pending Alert Banner -->
+            <div id="pendingAlert" style="display:none" class="bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3 mb-5 flex items-center gap-3 text-amber-400">
+                <span class="text-lg">⚠️</span>
+                <div>
+                    <div class="text-xs font-black">ADA PERMINTAAN YANG MENUNGGU!</div>
+                    <div id="pendingAlertText" class="text-[10px] opacity-70"></div>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Waktu</th>
+                            <th>Pemain</th>
+                            <th>Tipe</th>
+                            <th>Nominal</th>
+                            <th>Nomor Pesanan</th>
+                            <th>Status</th>
+                            <th class="text-right pr-4">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="requestTable">
+                        <tr><td colspan="7" class="text-center py-12 text-slate-600 italic text-xs">Memuat data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== PANEL 2: DAFTAR PEMAIN ===== -->
+    <div id="panel-players" class="panel">
+        <div class="glass rounded-2xl p-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div>
+                    <h2 class="text-xl font-black">👥 DAFTAR PEMAIN</h2>
+                    <p class="text-[10px] text-slate-500 mt-1">Kelola akun, saldo, dan data pemain</p>
+                </div>
+                <div class="relative">
+                    <input type="text" id="userSearch" oninput="filterUsers()" placeholder="Cari nama / WA..." class="modal-input w-56 text-sm py-2 pl-4 pr-9">
+                    <span class="absolute right-3 top-2.5 opacity-30 text-sm">🔍</span>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Pemain</th>
+                            <th>WA / Kontak</th>
+                            <th>Saldo Koin</th>
+                            <th>Level / XP</th>
+                            <th>Energi</th>
+                            <th>Last Active</th>
+                            <th class="text-right pr-4">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="userTable">
+                        <tr><td colspan="7" class="text-center py-12 text-slate-600 italic text-xs">Memuat data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== PANEL 3: TAMBAH KOIN MANUAL ===== -->
+    <div id="panel-addkoin" class="panel">
+        <div class="glass rounded-2xl p-6 max-w-xl mx-auto">
+            <h2 class="text-xl font-black mb-1">🪙 TAMBAH KOIN MANUAL</h2>
+            <p class="text-[10px] text-slate-500 mb-6">Tambahkan koin langsung ke akun pemain setelah verifikasi deposit.</p>
+
+            <div class="mb-4">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Pilih Pemain</label>
+                <select id="addKoinUser" class="modal-input">
+                    <option value="">-- Pilih Pemain --</option>
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Jumlah Koin yang Ditambahkan</label>
+                <input type="number" id="addKoinAmount" placeholder="contoh: 5850000" class="modal-input">
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Catatan / Nomor Pesanan</label>
+                <input type="text" id="addKoinNote" placeholder="contoh: ZMP-BUDI-A1B2-XKPJ-9MR" class="modal-input">
+            </div>
+
+            <div id="koinPreview" style="display:none" class="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 mb-5 text-sm">
+                <div class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Pratinjau Penambahan</div>
+                <div id="koinPreviewText" class="font-black text-emerald-400"></div>
+            </div>
+
+            <button onclick="addKoinManual()" class="btn-gold w-full py-4 rounded-xl text-sm tracking-widest">
+                ✅ TAMBAHKAN KOIN KE AKUN
+            </button>
+
+            <!-- Recent Manual Credits -->
+            <div class="mt-8">
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">📋 Riwayat Penambahan Manual</div>
+                <div id="manualCreditLog" class="flex flex-col gap-2 text-xs text-slate-400 italic">
+                    <span>Belum ada riwayat.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== PANEL 4: STATISTIK ===== -->
+    <div id="panel-stats" class="panel">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Pending Summary -->
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-sm font-black mb-4">⏳ Rekap Pending</h3>
+                <div id="statPendingSummary" class="text-xs text-slate-400">Memuat...</div>
+            </div>
+            <!-- Player Activity -->
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-sm font-black mb-4">🔥 Aktivitas Terkini</h3>
+                <div id="statActivityLog" class="flex flex-col gap-2 text-xs text-slate-400">Memuat...</div>
+            </div>
+            <!-- Finance Summary -->
+            <div class="glass rounded-2xl p-6 md:col-span-2">
+                <h3 class="text-sm font-black mb-4">💰 Ringkasan Keuangan</h3>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="financeSummaryGrid">
+                    <div class="bg-white/3 rounded-xl p-4 text-center">
+                        <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-1">Deposit Approved</div>
+                        <div id="sf-depoApp" class="text-xl font-black text-emerald-400">0</div>
+                    </div>
+                    <div class="bg-white/3 rounded-xl p-4 text-center">
+                        <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-1">Deposit Pending</div>
+                        <div id="sf-depoPend" class="text-xl font-black text-amber-400">0</div>
+                    </div>
+                    <div class="bg-white/3 rounded-xl p-4 text-center">
+                        <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-1">WD Approved</div>
+                        <div id="sf-wdApp" class="text-xl font-black text-indigo-400">0</div>
+                    </div>
+                    <div class="bg-white/3 rounded-xl p-4 text-center">
+                        <div class="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-1">WD Pending</div>
+                        <div id="sf-wdPend" class="text-xl font-black text-amber-400">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<!-- ========== EDIT USER MODAL ========== -->
+<div id="editModal" class="fixed inset-0 bg-black/90 backdrop-blur-2xl hidden flex items-center justify-center p-5 z-[10000]">
+    <div class="glass max-w-md w-full p-8 rounded-2xl gold-border relative">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-lg font-black">✏️ EDIT PROFIL PEMAIN</h2>
+            <button onclick="closeModal()" class="text-slate-500 hover:text-white text-xl transition">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-4 mb-5">
+            <div class="col-span-2">
+                <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Nama</label>
+                <input id="editName" type="text" class="modal-input">
+            </div>
+            <div>
+                <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Saldo Koin</label>
+                <input id="editBalance" type="number" class="modal-input text-amber-400 font-black">
+            </div>
+            <div>
+                <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">WA / HP</label>
+                <input id="editWA" type="text" class="modal-input">
+            </div>
+            <div>
+                <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Level</label>
+                <input id="editLevel" type="number" class="modal-input">
+            </div>
+            <div>
+                <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">XP</label>
+                <input id="editXP" type="number" class="modal-input">
+            </div>
+            <div class="col-span-2">
+                <label class="block text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Password</label>
+                <input id="editPass" type="text" class="modal-input font-mono">
+            </div>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="closeModal()" class="flex-1 bg-white/5 hover:bg-white/10 py-3 rounded-xl text-xs font-black uppercase transition">Batal</button>
+            <button onclick="saveUser()" class="flex-1 btn-gold py-3 rounded-xl text-xs font-black uppercase">💾 Simpan</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== ADMIN GUARD ========== -->
+<div id="adminGuard" class="fixed inset-0 bg-slate-950 z-[20000] flex items-center justify-center p-6">
+    <div class="glass gold-border max-w-sm w-full p-10 rounded-3xl text-center">
+        <div class="text-6xl mb-5 filter drop-shadow-lg">🔑</div>
+        <h2 class="text-3xl font-black italic mb-1">ZUMA <span class="text-amber-400">ACCESS</span></h2>
+        <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest mb-7">Masukkan Kode Admin</p>
+        <input type="password" id="adminPass" placeholder="••••••" onkeydown="if(event.key==='Enter')checkAdminPass()"
+            class="modal-input text-center text-2xl tracking-[0.5em] mb-5">
+        <button onclick="checkAdminPass()" class="btn-gold w-full py-4 rounded-xl text-sm font-black tracking-widest">MASUK ➔</button>
+        <p id="guardError" class="mt-4 text-[10px] text-red-500 font-bold uppercase hidden">❌ Akses Ditolak!</p>
+    </div>
+</div>
+
+<script>
+    const host = window.location.hostname || 'localhost';
+    const API_URL = `http://${host}:3000/api`;
+    const SRV_URL = `http://${host}:3000`;
+
+    let users = [], requests = [], editingId = null, manualLog = [];
+
+    // ===== NAVIGATION =====
+    function showPanel(name) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById('panel-' + name).classList.add('active');
+        document.getElementById('nav-' + name).classList.add('active');
+    }
+
+    // ===== DATA LOADING =====
+    async function refreshAll() {
+        document.getElementById('serverStatus').innerHTML = '○ Menyambungkan...';
+        document.getElementById('serverStatus').className = 'text-[10px] text-amber-400 font-bold';
+        try {
+            await Promise.all([loadUsers(), loadRequests()]);
+            document.getElementById('serverStatus').innerHTML = '● Terhubung';
+            document.getElementById('serverStatus').className = 'text-[10px] text-emerald-400 font-bold';
+        } catch (e) {
+            document.getElementById('serverStatus').innerHTML = '✕ Gagal';
+            document.getElementById('serverStatus').className = 'text-[10px] text-red-400 font-bold';
+        }
+    }
+
+    async function loadUsers() {
+        const res = await fetch(`${API_URL}/admin/users`);
+        users = await res.json();
+        let totalCoins = users.reduce((s,u) => s+(u.balance||0), 0);
+        document.getElementById('statUsers').textContent = users.length;
+        document.getElementById('statCoins').textContent = totalCoins.toLocaleString('id');
+        renderUserTable();
+        populateUserDropdown();
+    }
+
+    async function loadRequests() {
+        const res = await fetch(`${API_URL}/admin/requests`);
+        requests = await res.json();
+
+        const pending = requests.filter(r => r.status === 'PENDING');
+        const depoApp = requests.filter(r => r.status === 'APPROVED' && r.type === 'DEPOSIT');
+        const wdApp   = requests.filter(r => r.status === 'APPROVED' && r.type === 'WITHDRAW');
+        const depoPend= requests.filter(r => r.status === 'PENDING'  && r.type === 'DEPOSIT');
+        const wdPend  = requests.filter(r => r.status === 'PENDING'  && r.type === 'WITHDRAW');
+
+        const totalDepoRp = depoApp.reduce((s,r) => s + (parseFloat(r.amountRp)||0), 0);
+        const totalWdKoin = wdApp.reduce((s,r) => s + (r.amount||0), 0);
+
+        document.getElementById('statDepo').textContent = 'Rp ' + totalDepoRp.toLocaleString('id');
+        document.getElementById('statWD').textContent = totalWdKoin.toLocaleString('id');
+
+        // Pending badge
+        const badge = document.getElementById('pendingBadge');
+        const alert = document.getElementById('pendingAlert');
+        const alertTxt = document.getElementById('pendingAlertText');
+        if (pending.length > 0) {
+            badge.textContent = pending.length;
+            badge.style.display = 'inline-flex';
+            alert.style.display = 'flex';
+            alertTxt.textContent = `${depoPend.length} Deposit & ${wdPend.length} Penarikan menunggu persetujuan Anda.`;
+        } else {
+            badge.style.display = 'none';
+            alert.style.display = 'none';
+        }
+
+        // Stats panel
+        document.getElementById('sf-depoApp').textContent  = depoApp.length;
+        document.getElementById('sf-depoPend').textContent = depoPend.length;
+        document.getElementById('sf-wdApp').textContent    = wdApp.length;
+        document.getElementById('sf-wdPend').textContent   = wdPend.length;
+
+        // Pending summary list
+        const pSummary = document.getElementById('statPendingSummary');
+        if (pending.length === 0) {
+            pSummary.innerHTML = '<span class="text-emerald-400 font-bold">✅ Tidak ada permintaan pending.</span>';
+        } else {
+            pSummary.innerHTML = pending.map(r => `
+                <div class="flex justify-between items-center py-2 border-b border-white/5">
+                    <span class="font-bold text-slate-300">${r.name || '-'}</span>
+                    <span class="${r.type==='DEPOSIT'?'text-emerald-400':'text-indigo-400'} font-black">${r.type} — ${(r.amountRp ? 'Rp '+parseInt(r.amountRp).toLocaleString('id') : (r.amount||0).toLocaleString('id')+' Koin')}</span>
+                </div>
+            `).join('');
+        }
+
+        // Activity feed
+        const acts = [...requests].sort((a,b)=>b.timestamp-a.timestamp).slice(0,7);
+        document.getElementById('statActivityLog').innerHTML = acts.length ? acts.map(r => `
+            <div class="flex justify-between items-center">
+                <span class="text-slate-400">${r.name||'-'} <span class="${r.type==='DEPOSIT'?'text-emerald-400':'text-indigo-400'} font-bold">${r.type}</span></span>
+                <span class="status-badge ${r.status==='PENDING'?'s-pending':r.status==='APPROVED'?'s-approved':'s-rejected'}">${r.status}</span>
+            </div>
+        `).join('') : '<span>Belum ada aktivitas.</span>';
+
+        renderRequestTable();
+    }
+
+    // ===== RENDER REQUESTS TABLE =====
+    function renderRequestTable(data = requests) {
+        const tbody = document.getElementById('requestTable');
+        if (!data.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-14 text-slate-600 italic text-xs tracking-widest">Tidak ada data yang sesuai.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.map(r => {
+            const isDepo = r.type === 'DEPOSIT';
+            const sc = r.status === 'PENDING' ? 's-pending' : r.status === 'APPROVED' ? 's-approved' : 's-rejected';
+            const nominal = r.amountRp ? 'Rp '+parseInt(r.amountRp).toLocaleString('id') : (r.amount||0).toLocaleString('id')+' Koin';
+            const orderNote = r.note || '-';
+            const d = new Date(r.timestamp||0);
+            return `
+            <tr>
+                <td>
+                    <div class="text-[10px] font-bold text-slate-400">${d.toLocaleDateString('id-ID')}</div>
+                    <div class="text-[9px] text-slate-600">${d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</div>
+                </td>
+                <td>
+                    <div class="font-black text-sm text-white">${r.name || 'Player'}</div>
+                    <div class="text-[10px] text-emerald-400">${r.wa || '-'}</div>
+                </td>
+                <td>
+                    <span class="text-[10px] font-black px-2 py-1 rounded-lg ${isDepo ? 'bg-emerald-500/10 text-emerald-400' : 'bg-indigo-500/10 text-indigo-400'}">
+                        ${isDepo?'📥 DEPOSIT':'📤 TARIK'}
+                    </span>
+                </td>
+                <td class="font-black text-amber-400">${nominal}</td>
+                <td>
+                    <div class="text-[9px] font-mono text-slate-500 max-w-[120px] truncate" title="${orderNote}">${orderNote}</div>
+                </td>
+                <td><span class="status-badge ${sc}">${r.status||'PENDING'}</span></td>
+                <td class="text-right">
+                    ${r.status === 'PENDING' ? `
+                        <div class="flex justify-end gap-2">
+                            <button onclick="processReq(${r.id},'APPROVED','${r.userId}','${r.type}',${r.amount},'${r.name||''}')" 
+                                class="bg-emerald-500 hover:bg-emerald-400 text-black px-3 py-1.5 rounded-lg text-[10px] font-black transition">✅ SETUJU</button>
+                            <button onclick="processReq(${r.id},'REJECTED','${r.userId}','${r.type}',${r.amount},'${r.name||''}')" 
+                                class="bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white px-3 py-1.5 rounded-lg text-[10px] font-black border border-red-500/20 transition">❌ TOLAK</button>
+                        </div>
+                    ` : `<span class="text-[9px] font-bold text-slate-600 uppercase tracking-widest">SELESAI</span>`}
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    // ===== RENDER USERS TABLE =====
+    function renderUserTable(data = users) {
+        const tbody = document.getElementById('userTable');
+        if (!data.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-14 text-slate-600 italic text-xs">Tidak ada pemain yang terdaftar.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.map(u => {
+            const lastAct = u.lastActive ? new Date(u.lastActive).toLocaleDateString('id-ID') : '-';
+            const enBars = Array.from({length:5},(_,i) => `<div class="w-1.5 h-4 rounded-sm ${i<(u.energy||0)?'bg-amber-500':'bg-slate-800'}"></div>`).join('');
+            return `
+            <tr>
+                <td>
+                    <div class="font-black text-white">${u.name || 'Pemain'}</div>
+                    <div class="text-[9px] font-mono text-slate-500">ID: ${String(u.id||'').substring(0,10)}…</div>
+                </td>
+                <td>
+                    <div class="text-xs font-bold text-emerald-400">${u.wa || '-'}</div>
+                    ${u.wa ? `<a href="https://wa.me/${String(u.wa||'').replace(/[^0-9]/g,'')}" target="_blank" class="text-[9px] text-slate-500 hover:text-emerald-400 transition">💬 Hubungi</a>` : ''}
+                </td>
+                <td class="font-black text-amber-400">${(u.balance||0).toLocaleString('id')} <span class="text-[9px] font-normal text-slate-500">Koin</span></td>
+                <td>
+                    <div class="text-[10px] font-bold text-slate-400">LV ${u.level||1}</div>
+                    <div class="w-20 bg-white/5 h-1 rounded-full mt-1"><div class="bg-emerald-500 h-full rounded-full" style="width:${(u.xp||0)%100}%"></div></div>
+                </td>
+                <td><div class="flex gap-0.5">${enBars}</div></td>
+                <td class="text-[10px] text-slate-500">${lastAct}</td>
+                <td class="text-right">
+                    <div class="flex justify-end gap-2">
+                        <button onclick="openEdit('${u.id}')" class="bg-white/5 hover:bg-amber-500/20 px-3 py-1.5 rounded-lg text-[10px] font-black text-slate-400 hover:text-amber-400 transition">✏️ EDIT</button>
+                        <button onclick="quickAddKoin('${u.id}','${(u.name||'').replace(/'/g,"\\'")}')" class="bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 rounded-lg text-[10px] font-black text-emerald-400 transition">+ KOIN</button>
+                        <button onclick="deleteUser('${u.id}','${(u.name||'').replace(/'/g,"\\'")}' )" class="bg-red-500/10 hover:bg-red-500/20 px-3 py-1.5 rounded-lg text-[10px] font-black text-red-400 transition">🗑️</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    // ===== FILTERS =====
+    window.filterUsers = () => {
+        const q = document.getElementById('userSearch').value.toLowerCase();
+        renderUserTable(users.filter(u => (u.name||'').toLowerCase().includes(q)||(u.wa||'').includes(q)||(u.id||'').toLowerCase().includes(q)));
+    };
+    window.filterRequests = (type) => {
+        if (type==='ALL') renderRequestTable(requests);
+        else if (type==='PENDING') renderRequestTable(requests.filter(r=>r.status==='PENDING'));
+        else renderRequestTable(requests.filter(r=>r.type===type));
+    };
+
+    // ===== PROCESS REQUEST =====
+    window.processReq = async (requestId, status, userId, type, amount, name) => {
+        const verb = status === 'APPROVED' ? 'MENYETUJUI' : 'MENOLAK';
+        const typeLabel = type === 'DEPOSIT' ? 'Deposit' : 'Penarikan';
+        if (!confirm(`Yakin ingin ${verb} ${typeLabel} dari ${name}?`)) return;
+        try {
+            const res = await fetch(`${API_URL}/admin/request/process`, {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({requestId, status, userId, type, amount})
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(`${status === 'APPROVED' ? '✅ Disetujui' : '❌ Ditolak'}: ${typeLabel} ${name}`, status==='APPROVED'?'success':'error');
+                refreshAll();
+            } else { showToast('Gagal memproses: ' + (data.error||'Unknown error'), 'error'); }
+        } catch(e) { showToast('Koneksi server gagal.', 'error'); }
+    };
+
+    // ===== EDIT USER =====
+    window.openEdit = (id) => {
+        editingId = id;
+        const u = users.find(u=>u.id===id);
+        if (!u) return;
+        document.getElementById('editName').value = u.name||'';
+        document.getElementById('editPass').value = u.password||'';
+        document.getElementById('editBalance').value = u.balance||0;
+        document.getElementById('editWA').value = u.wa||'';
+        document.getElementById('editLevel').value = u.level||1;
+        document.getElementById('editXP').value = u.xp||0;
+        document.getElementById('editModal').classList.remove('hidden');
+    };
+    window.closeModal = () => document.getElementById('editModal').classList.add('hidden');
+    window.saveUser = async () => {
+        const u = users.find(u=>u.id===editingId);
+        const updated = {...u,
+            name: document.getElementById('editName').value,
+            password: document.getElementById('editPass').value,
+            balance: parseInt(document.getElementById('editBalance').value)||0,
+            wa: document.getElementById('editWA').value,
+            level: parseInt(document.getElementById('editLevel').value)||1,
+            xp: parseInt(document.getElementById('editXP').value)||0,
+            lastActive: Date.now()
+        };
+        try {
+            const res = await fetch(`${API_URL}/user/save`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(updated)});
+            if (res.ok) { closeModal(); refreshAll(); showToast('Data pemain disimpan!', 'success'); }
+        } catch(e) { showToast('Gagal menyimpan data.', 'error'); }
+    };
+
+    // ===== DELETE USER =====
+    window.deleteUser = async (id, name) => {
+        if (!confirm(`⚠️ HAPUS akun "${name}" secara permanen? Tidak bisa dikembalikan!`)) return;
+        try {
+            const res = await fetch(`${API_URL}/admin/user/delete/${id}`, {method:'DELETE'});
+            if (res.ok) { refreshAll(); showToast(`Akun ${name} dihapus.`, 'error'); }
+        } catch(e) { showToast('Gagal menghapus.', 'error'); }
+    };
+
+    // ===== MANUAL ADD KOIN =====
+    function populateUserDropdown() {
+        const sel = document.getElementById('addKoinUser');
+        const cur = sel.value;
+        sel.innerHTML = '<option value="">-- Pilih Pemain --</option>' +
+            users.map(u => `<option value="${u.id}">${u.name||'Pemain'} (${(u.balance||0).toLocaleString('id')} Koin)</option>`).join('');
+        if (cur) sel.value = cur;
+    }
+
+    document.addEventListener('change', (e) => {
+        if (e.target.id === 'addKoinUser' || e.target.id === 'addKoinAmount') {
+            const uid = document.getElementById('addKoinUser').value;
+            const amt = parseInt(document.getElementById('addKoinAmount').value)||0;
+            const u = users.find(u=>u.id===uid);
+            const preview = document.getElementById('koinPreview');
+            const previewText = document.getElementById('koinPreviewText');
+            if (uid && amt > 0 && u) {
+                preview.style.display = 'block';
+                const after = (u.balance||0) + amt;
+                previewText.innerHTML = `${u.name}: ${(u.balance||0).toLocaleString('id')} → <span class="text-white">+${amt.toLocaleString('id')}</span> = <span class="text-xl">${after.toLocaleString('id')} Koin</span>`;
+            } else { preview.style.display = 'none'; }
+        }
+    });
+
+    window.addKoinManual = async () => {
+        const uid  = document.getElementById('addKoinUser').value;
+        const amt  = parseInt(document.getElementById('addKoinAmount').value) || 0;
+        const note = document.getElementById('addKoinNote').value.trim();
+        const u    = users.find(u => u.id === uid);
+        if (!uid || !u) { showToast('Pilih pemain terlebih dahulu!', 'error'); return; }
+        if (amt <= 0)   { showToast('Masukkan jumlah koin yang valid!', 'error'); return; }
+        if (!confirm(`Tambah ${amt.toLocaleString('id')} Koin ke akun ${u.name}?`)) return;
+
+        try {
+            // Use dedicated addcoins endpoint — atomically updates balance + logs transaction
+            const res = await fetch(`${API_URL}/admin/user/addcoins`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: uid,
+                    amount: amt,
+                    note: note || `Admin Manual: +${amt.toLocaleString('id')} Koin`
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                const entry = `✅ ${u.name} +${amt.toLocaleString('id')} Koin ${note ? '('+note+')' : ''} — ${new Date().toLocaleTimeString('id-ID')}`;
+                manualLog.unshift(entry);
+                document.getElementById('manualCreditLog').innerHTML = manualLog.slice(0,8).map(l=>`<div class="text-emerald-400">${l}</div>`).join('');
+                document.getElementById('addKoinAmount').value = '';
+                document.getElementById('addKoinNote').value = '';
+                document.getElementById('koinPreview').style.display = 'none';
+                refreshAll();
+                showToast(`${amt.toLocaleString('id')} Koin berhasil ditambahkan ke ${u.name}!`, 'success');
+            } else {
+                showToast('Gagal: ' + (data.error || 'Unknown error'), 'error');
+            }
+        } catch(e) { showToast('Koneksi server gagal.', 'error'); }
+    };
+
+    window.quickAddKoin = (id, name) => {
+        showPanel('addkoin');
+        const sel = document.getElementById('addKoinUser');
+        sel.value = id;
+        document.getElementById('addKoinAmount').focus();
+    };
+
+    window.setUserRole = async (userId, role, name) => {
+        const label = role === 'admin' ? 'ADMIN 🛡️' : 'Pemain biasa';
+        if (!confirm(`Set ${name} sebagai ${label}?`)) return;
+        try {
+            const res = await fetch(`${API_URL}/admin/user/setrole`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId, role })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showToast(`${name} sekarang adalah ${label}`, 'success');
+                refreshAll();
+            }
+        } catch(e) { showToast('Gagal mengubah role.', 'error'); }
+    };
+
+    // ===== TOAST =====
+    window.showToast = (msg, type='success') => {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const colors = {success:'border-l-emerald-500', error:'border-l-red-500', info:'border-l-amber-500'};
+        const icons  = {success:'✅', error:'❌', info:'🔔'};
+        toast.className = `toast border-l-4 ${colors[type]||colors.info}`;
+        toast.innerHTML = `<span>${icons[type]||'🔔'}</span><span>${msg}</span>`;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 4200);
+    };
+
+    // ===== ADMIN GUARD =====
+    window.checkAdminPass = () => {
+        const pass = document.getElementById('adminPass').value;
+        if (pass === 'ZUMA GOLD') {
+            const guard = document.getElementById('adminGuard');
+            guard.style.opacity = '0';
+            guard.style.transition = 'opacity 0.8s';
+            setTimeout(() => guard.style.display = 'none', 800);
+            refreshAll();
+            setInterval(refreshAll, 15000); // Auto-refresh every 15s
+        } else {
+            const err = document.getElementById('guardError');
+            err.classList.remove('hidden');
+            document.getElementById('adminPass').value = '';
+            setTimeout(() => err.classList.add('hidden'), 2000);
+        }
+    };
+</script>
+</body>
+</html>
